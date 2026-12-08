@@ -1,0 +1,18 @@
+services:
+  ash:
+    build: .
+    image: ash-auralis-self-hosted:latest
+    container_name: ash
+    restart: unless-stopped
+    ports:
+      - "7667:8000"
+    environment:
+      ASH_MUSIC_DIR: /music
+      ASH_DATA_DIR: /data
+      TZ: Europe/Moscow
+    volumes:
+      - ./music:/music:ro
+      - ash-data:/data
+
+volumes:
+  ash-data:

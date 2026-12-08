@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#161618">
+  <meta name="description" content="ASH — Auralis Self Hosted. Музыкальный плеер с офлайн-режимом.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ASH">
+  <title>ASH — Auralis Self Hosted</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/favicon.png" type="image/png" sizes="64x64">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-library" viewBox="0 0 24 24"><path d="M3 17a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M13 17a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M9 17v-13h10v13"/><path d="M9 8h10"/></symbol>
+    <symbol id="i-albums" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M7 12a5 5 0 0 1 5 -5"/><path d="M12 17a5 5 0 0 0 5 -5"/></symbol>
+    <symbol id="i-playlists" viewBox="0 0 24 24"><path d="M11 17a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M17 17v-13h4"/><path d="M13 5h-10"/><path d="M3 9l10 0"/><path d="M9 13h-6"/></symbol>
+    <symbol id="i-downloads" viewBox="0 0 24 24"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 11l5 5l5 -5"/><path d="M12 4l0 12"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M4 6l8 0"/><path d="M16 6l4 0"/><path d="M6 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M4 12l2 0"/><path d="M10 12l10 0"/><path d="M15 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M4 18l11 0"/><path d="M19 18l1 0"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13 -8l-13 -8"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M6 6a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -12"/><path d="M14 6a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -12"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M21 5v14l-8 -7l8 -7"/><path d="M10 5v14l-8 -7l8 -7"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M3 5v14l8 -7l-8 -7"/><path d="M14 5v14l8 -7l-8 -7"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M15 8a5 5 0 0 1 0 8"/><path d="M17.7 5a9 9 0 0 1 0 14"/><path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"/><path d="M21 21l-6 -6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5l0 14"/><path d="M5 12l14 0"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7l16 0"/><path d="M10 11l0 6"/><path d="M14 11l0 6"/><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12"/><path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 11l5 5l5 -5"/><path d="M12 4l0 12"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10"/></symbol>
+    <symbol id="i-offline" viewBox="0 0 24 24"><path d="M9.58 5.548c.24 -.11 .492 -.207 .752 -.286c1.88 -.572 3.956 -.193 5.444 1c1.488 1.19 2.162 3.007 1.77 4.769h.99c1.913 0 3.464 1.56 3.464 3.486c0 .957 -.383 1.824 -1.003 2.454m-2.997 1.033h-11.343c-2.572 -.004 -4.657 -2.011 -4.657 -4.487c0 -2.475 2.085 -4.482 4.657 -4.482c.13 -.582 .37 -1.128 .7 -1.62"/><path d="M3 3l18 18"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></symbol>
+    <symbol id="i-install" viewBox="0 0 24 24"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 11l5 5l5 -5"/><path d="M12 4l0 12"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M5 12l14 0"/><path d="M5 12l6 6"/><path d="M5 12l6 -6"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M11.46 20.846a12 12 0 0 1 -7.96 -14.846a12 12 0 0 0 8.5 -3a12 12 0 0 0 8.5 3a12 12 0 0 1 -.09 7.06"/><path d="M15 19l2 2l4 -4"/></symbol>
+  </svg>
+
+  <div class="app">
+    <header class="topbar">
+      <a class="brand" href="#library" data-view-link="library">
+        <span class="brand-mark" aria-hidden="true">
+          <img src="icons/icon-192.png" alt="">
+        </span>
+        <span class="brand-text"><strong>ASH</strong><small>Auralis Self Hosted</small></span>
+      </a>
+
+      <div class="topbar-actions">
+        <span class="net-pill" id="net-pill" data-state="checking" title="Состояние связи с сервером ASH">
+          <i class="dot" aria-hidden="true"></i><span id="net-label">Проверка связи…</span>
+        </span>
+        <button class="btn ghost" id="sync-btn" type="button" title="Синхронизировать библиотеку и загрузки">
+          <svg class="icon"><use href="#i-refresh"/></svg>
+          <span class="btn-label">Синхронизация</span>
+          <span class="badge" id="queue-badge" hidden>0</span>
+        </button>
+        <button class="btn primary" id="install-btn" type="button" hidden>
+          <svg class="icon"><use href="#i-install"/></svg><span>Установить</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="body">
+      <nav class="sidebar" aria-label="Разделы">
+        <button class="nav-item" type="button" data-nav="library">
+          <svg class="icon"><use href="#i-library"/></svg><span>Библиотека</span>
+        </button>
+        <button class="nav-item" type="button" data-nav="albums">
+          <svg class="icon"><use href="#i-albums"/></svg><span>Альбомы</span>
+        </button>
+        <button class="nav-item" type="button" data-nav="playlists">
+          <svg class="icon"><use href="#i-playlists"/></svg><span>Плейлисты</span>
+        </button>
+        <button class="nav-item" type="button" data-nav="downloads">
+          <svg class="icon"><use href="#i-downloads"/></svg><span>Загрузки</span>
+          <span class="nav-count" id="nav-offline-count" hidden>0</span>
+        </button>
+        <button class="nav-item" type="button" data-nav="settings">
+          <svg class="icon"><use href="#i-settings"/></svg><span>Настройки</span>
+        </button>
+
+        <div class="sidebar-foot">
+          <div class="storage-mini">
+            <div class="storage-mini-row">
+              <span>Локально</span><span id="mini-usage">—</span>
+            </div>
+            <div class="meter"><i id="mini-bar" style="width:0%"></i></div>
+            <p class="storage-mini-note" id="mini-note">Офлайн-музыка на этом устройстве</p>
+          </div>
+          <span class="version-tag">ASH v1.0.0</span>
+        </div>
+      </nav>
+
+      <main class="content" id="content">
+        <section class="view" id="view-library" hidden>
+          <div class="view-head">
+            <div>
+              <h1>Библиотека</h1>
+              <p class="subtitle" id="library-subtitle">Загрузка…</p>
+            </div>
+            <div class="search">
+              <svg class="icon"><use href="#i-search"/></svg>
+              <input type="search" id="search-input" placeholder="Поиск по трекам, альбомам, исполнителям" autocomplete="off" spellcheck="false">
+            </div>
+          </div>
+          <div class="track-list" id="library-list" aria-live="polite"></div>
+        </section>
+
+        <section class="view" id="view-albums" hidden>
+          <div class="view-head">
+            <div>
+              <h1>Альбомы</h1>
+              <p class="subtitle" id="albums-subtitle">—</p>
+            </div>
+          </div>
+          <div class="album-grid" id="albums-grid"></div>
+        </section>
+
+        <section class="view" id="view-album" hidden>
+          <button class="back-btn" type="button" id="album-back">
+            <svg class="icon"><use href="#i-back"/></svg> К альбомам
+          </button>
+          <div class="album-hero" id="album-hero"></div>
+          <div class="track-list" id="album-tracks"></div>
+        </section>
+
+        <section class="view" id="view-playlists" hidden>
+          <div class="view-head">
+            <div>
+              <h1>Плейлисты</h1>
+              <p class="subtitle">Списки хранятся локально в IndexedDB</p>
+            </div>
+            <button class="btn" type="button" id="new-playlist-btn">
+              <svg class="icon"><use href="#i-plus"/></svg><span>Новый плейлист</span>
+            </button>
+          </div>
+          <div class="playlists" id="playlists-list"></div>
+          <div class="playlist-detail" id="playlist-detail" hidden>
+            <div class="playlist-detail-head">
+              <div>
+                <h2 id="playlist-detail-title">Плейлист</h2>
+                <p class="subtitle" id="playlist-detail-meta"></p>
+              </div>
+              <div class="toolbar">
+                <button class="btn" type="button" id="playlist-play-all">
+                  <svg class="icon"><use href="#i-play"/></svg><span>Играть</span>
+                </button>
+                <button class="btn danger ghost" type="button" id="playlist-delete">
+                  <svg class="icon"><use href="#i-trash"/></svg><span>Удалить</span>
+                </button>
+              </div>
+            </div>
+            <div class="track-list" id="playlist-tracks"></div>
+          </div>
+        </section>
+
+        <section class="view" id="view-downloads" hidden>
+          <div class="view-head">
+            <div>
+              <h1>Загрузки</h1>
+              <p class="subtitle" id="downloads-subtitle">Офлайн-копии в OPFS</p>
+            </div>
+            <button class="btn" type="button" id="downloads-sync-btn">
+              <svg class="icon"><use href="#i-refresh"/></svg><span>Синхронизировать</span>
+            </button>
+          </div>
+
+          <div class="card queue-card">
+            <div class="card-head">
+              <h2>Очередь синхронизации</h2>
+              <span class="chip" id="queue-state">Пусто</span>
+            </div>
+            <div id="download-queue" class="queue-list"></div>
+            <p class="hint" id="bg-sync-hint"></p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Доступно офлайн</h2>
+              <span class="chip" id="offline-total">—</span>
+            </div>
+            <div class="track-list" id="offline-list"></div>
+          </div>
+        </section>
+
+        <section class="view" id="view-settings" hidden>
+          <div class="view-head">
+            <div>
+              <h1>Настройки</h1>
+              <p class="subtitle">Хранилище, связь и офлайн-режим ASH</p>
+            </div>
+          </div>
+
+          <div class="settings-grid">
+            <div class="card">
+              <div class="card-head">
+                <h2>Хранилище устройства</h2>
+                <span class="chip" id="persist-chip">—</span>
+              </div>
+              <div class="meter big"><i id="storage-bar" style="width:0%"></i></div>
+              <p class="settings-line" id="storage-text">Подсчёт места…</p>
+              <div class="settings-actions">
+                <button class="btn" type="button" id="persist-btn">
+                  <svg class="icon"><use href="#i-shield"/></svg><span>Постоянное хранение</span>
+                </button>
+                <button class="btn ghost" type="button" id="refresh-storage-btn">
+                  <svg class="icon"><use href="#i-refresh"/></svg><span>Обновить</span>
+                </button>
+              </div>
+              <p class="hint" id="storage-hint">Storage API: браузер может очистить данные без разрешения на постоянное хранение.</p>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Связь с сервером</h2>
+                <span class="chip" id="conn-chip">—</span>
+              </div>
+              <dl class="kv">
+                <div><dt>navigator.onLine</dt><dd id="kv-online">—</dd></div>
+                <div><dt>API ASH</dt><dd id="kv-server">—</dd></div>
+                <div><dt>Тип соединения</dt><dd id="kv-type">—</dd></div>
+                <div><dt>Скорость / RTT</dt><dd id="kv-speed">—</dd></div>
+                <div><dt>Экономия трафика</dt><dd id="kv-save">—</dd></div>
+                <div><dt>Последняя проверка</dt><dd id="kv-checked">—</dd></div>
+              </dl>
+              <div class="settings-actions">
+                <button class="btn" type="button" id="probe-btn">
+                  <svg class="icon"><use href="#i-refresh"/></svg><span>Проверить сейчас</span>
+                </button>
+              </div>
+              <p class="hint">navigator.onLine не гарантирует доступность сервера — ASH проверяет реальный ответ /api/health.</p>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Офлайн-оболочка</h2>
+                <span class="chip" id="sw-chip">—</span>
+              </div>
+              <p class="settings-line" id="sw-text">Service Worker: проверка…</p>
+              <p class="settings-line mono" id="cache-list">Кэши: —</p>
+              <div class="settings-actions">
+                <button class="btn" type="button" id="update-sw-btn">
+                  <svg class="icon"><use href="#i-refresh"/></svg><span>Обновить приложение</span>
+                </button>
+                <button class="btn ghost" type="button" id="clear-cache-btn">
+                  <svg class="icon"><use href="#i-trash"/></svg><span>Очистить кэш UI</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Библиотека сервера</h2>
+                <span class="chip" id="library-chip">—</span>
+              </div>
+              <p class="settings-line" id="library-text">—</p>
+              <div class="settings-actions">
+                <button class="btn" type="button" id="rescan-btn">
+                  <svg class="icon"><use href="#i-refresh"/></svg><span>Пересканировать сервер</span>
+                </button>
+              </div>
+              <p class="hint">Сервер ищет MP3, FLAC, Opus, OGG, M4A и WAV в примонтированной папке музыки.</p>
+            </div>
+
+            <div class="card danger-card">
+              <div class="card-head"><h2>Данные на устройстве</h2></div>
+              <p class="settings-line">Удаляет офлайн-копии из OPFS и локальный индекс. Музыка на сервере не затрагивается.</p>
+              <div class="settings-actions">
+                <button class="btn danger" type="button" id="clear-offline-btn">
+                  <svg class="icon"><use href="#i-trash"/></svg><span>Удалить офлайн-музыку</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h2>О приложении</h2></div>
+              <dl class="kv">
+                <div><dt>Проект</dt><dd>ASH — Auralis Self Hosted</dd></div>
+                <div><dt>Версия</dt><dd>1.0.0</dd></div>
+                <div><dt>Хранилище</dt><dd>OPFS + IndexedDB + Cache Storage</dd></div>
+                <div><dt>Синхронизация</dt><dd>ASH Sync</dd></div>
+              </dl>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <footer class="player" id="player">
+      <div class="now-playing">
+        <div class="np-cover" id="np-cover"><span>A</span></div>
+        <div class="np-text">
+          <strong id="np-title">Ничего не играет</strong>
+          <span id="np-artist">Выберите трек</span>
+        </div>
+        <span class="chip offline-chip" id="np-source" hidden>OPFS</span>
+      </div>
+
+      <div class="player-center">
+        <div class="controls">
+          <button class="icon-btn" type="button" id="btn-prev" aria-label="Предыдущий трек">
+            <svg class="icon"><use href="#i-prev"/></svg>
+          </button>
+          <button class="icon-btn play" type="button" id="btn-play" aria-label="Играть">
+            <svg class="icon" id="play-icon"><use href="#i-play"/></svg>
+          </button>
+          <button class="icon-btn" type="button" id="btn-next" aria-label="Следующий трек">
+            <svg class="icon"><use href="#i-next"/></svg>
+          </button>
+        </div>
+        <div class="timeline">
+          <span class="time" id="time-current">0:00</span>
+          <input type="range" id="seek" min="0" max="100" step="0.1" value="0" aria-label="Позиция воспроизведения">
+          <span class="time" id="time-total">0:00</span>
+        </div>
+      </div>
+
+      <div class="player-right">
+        <svg class="icon volume-icon"><use href="#i-volume"/></svg>
+        <input type="range" id="volume" min="0" max="1" step="0.01" value="0.85" aria-label="Громкость">
+      </div>
+      <audio id="audio" preload="metadata"></audio>
+    </footer>
+  </div>
+
+  <dialog id="playlist-dialog" class="dialog">
+    <form method="dialog" class="dialog-inner">
+      <div class="dialog-head">
+        <h2 id="playlist-dialog-title">Добавить в плейлист</h2>
+        <button class="icon-btn" value="close" aria-label="Закрыть" type="submit">
+          <svg class="icon"><use href="#i-close"/></svg>
+        </button>
+      </div>
+      <div class="dialog-list" id="playlist-dialog-list"></div>
+      <div class="dialog-create">
+        <input type="text" id="new-playlist-name" placeholder="Название нового плейлиста" maxlength="80" autocomplete="off">
+        <button class="btn" type="button" id="playlist-dialog-create">
+          <svg class="icon"><use href="#i-plus"/></svg><span>Создать</span>
+        </button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

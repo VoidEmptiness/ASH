@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.log
+
+# локальные данные и музыка
+music/
+data/
+.env
+
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,50 @@
+{
+  "id": "ash-auralis-self-hosted",
+  "name": "ASH — Auralis Self Hosted",
+  "short_name": "ASH",
+  "description": "Офлайн-музыкальный плеер ASH: собственная библиотека, загрузки в OPFS и синхронизация с сервером.",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#0e0e10",
+  "theme_color": "#161618",
+  "categories": ["music", "entertainment"],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Библиотека",
+      "short_name": "Музыка",
+      "url": "./?view=library",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Загрузки",
+      "short_name": "Офлайн",
+      "url": "./?view=downloads",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

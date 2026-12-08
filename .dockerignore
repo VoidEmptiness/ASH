@@ -1,0 +1,14 @@
+.git
+.gitignore
+.venv
+__pycache__
+**/__pycache__
+*.pyc
+*.pyo
+music
+data
+tools
+.vscode
+.idea
+*.log
+.env
