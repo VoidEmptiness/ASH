@@ -2,19 +2,22 @@ from __future__ import annotations
 
 import logging
 import mimetypes
+import threading
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Iterator
 from urllib.parse import quote
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from . import config
+from .accounts import SESSION_TTL, AccountStore, AuthError, User
 from .library import MIME_BY_EXT, Library
 
 logging.basicConfig(
@@ -23,15 +26,48 @@ logging.basicConfig(
 )
 log = logging.getLogger("ash")
 
-library = Library(config.MUSIC_DIR, config.DATA_DIR)
-
+accounts = AccountStore(config.DATA_DIR)
 STARTED_AT = time.time()
+
+SESSION_COOKIE = "ash_session"
+PUBLIC_API_PATHS = {
+    "/api/health",
+    "/api/auth/status",
+    "/api/auth/setup",
+    "/api/auth/register",
+    "/api/auth/login",
+    "/api/auth/logout",
+    "/api/docs",
+    "/api/docs/oauth2-redirect",
+    "/api/openapi.json",
+}
+
+_libraries: dict[int, Library] = {}
+_libraries_lock = threading.Lock()
+
+
+def library_for(user_id: int) -> Library:
+    with _libraries_lock:
+        library = _libraries.get(user_id)
+        if library is None:
+            library = Library(
+                config.USERS_DIR / str(user_id) / "music",
+                config.DATA_DIR / "users" / str(user_id),
+            )
+            _libraries[user_id] = library
+        return library
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    await run_in_threadpool(library.scan)
-    log.info("ASH %s готов: %s треков", config.VERSION, len(library.tracks))
+    for user in accounts.all_users():
+        library = library_for(user.id)
+        try:
+            await run_in_threadpool(library.scan)
+        except Exception:
+            log.exception("Не удалось просканировать библиотеку %s", user.username)
+        log.info("Библиотека пользователя %s: %s треков", user.username, len(library.tracks))
+    log.info("ASH %s готов: аккаунтов %s", config.VERSION, accounts.count())
     yield
 
 
@@ -51,7 +87,57 @@ app.add_middleware(
 )
 
 
-def _track_or_404(track_id: str):
+def _session_token(request: Request) -> str | None:
+    token = request.cookies.get(SESSION_COOKIE)
+    if token:
+        return token
+    header = request.headers.get("authorization", "")
+    if header.lower().startswith("bearer "):
+        return header[7:].strip() or None
+    return None
+
+
+def _current_user(request: Request) -> User | None:
+    return accounts.resolve_session(_session_token(request))
+
+
+def _set_session_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        max_age=SESSION_TTL,
+        httponly=True,
+        samesite="lax",
+        path="/",
+    )
+
+
+@app.middleware("http")
+async def require_auth(request: Request, call_next):
+    path = request.url.path
+    if path.startswith("/api/") and path not in PUBLIC_API_PATHS and request.method != "OPTIONS":
+        user = _current_user(request)
+        if user is None:
+            return JSONResponse(status_code=401, content={"detail": "Требуется вход"})
+        request.state.user = user
+    return await call_next(request)
+
+
+def _prepare_library(user_id: int) -> None:
+    try:
+        library_for(user_id).music_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        log.warning("Не удалось создать папку музыки для id=%s: %s", user_id, exc)
+
+
+async def current_library(request: Request) -> Library:
+    user: User = request.state.user
+    library = library_for(user.id)
+    await run_in_threadpool(library.ensure_scanned)
+    return library
+
+
+def _track_or_404(library: Library, track_id: str):
     track = library.get_track(track_id)
     if not track:
         raise HTTPException(status_code=404, detail="Трек не найден")
@@ -71,7 +157,6 @@ def _file_chunks(path: Path, start: int, end: int) -> Iterator[bytes]:
 
 
 def _parse_range(header: str | None, size: int) -> tuple[int, int] | None:
-    """Возвращает (start, end) включительно. None — отдавать файл целиком."""
     if not header or not header.lower().startswith("bytes="):
         return None
     spec = header[6:].split(",")[0].strip()
@@ -128,8 +213,80 @@ def _audio_response(request: Request, path: Path, media_type: str) -> Response:
     )
 
 
+class Credentials(BaseModel):
+    username: str = ""
+    password: str = ""
+
+
+@app.get("/api/auth/status")
+async def auth_status(request: Request) -> dict:
+    user = _current_user(request)
+    return {
+        "initialized": accounts.initialized(),
+        "user_count": accounts.count(),
+        "user": user.public() if user else None,
+    }
+
+
+@app.post("/api/auth/setup")
+async def auth_setup(body: Credentials, response: Response) -> dict:
+    if accounts.initialized():
+        raise HTTPException(status_code=409, detail="Главный аккаунт уже создан")
+    try:
+        user = accounts.create(body.username, body.password)
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    _prepare_library(user.id)
+    _set_session_cookie(response, accounts.create_session(user))
+    return {"user": user.public()}
+
+
+@app.post("/api/auth/register")
+async def auth_register(body: Credentials, response: Response) -> dict:
+    if not accounts.initialized():
+        raise HTTPException(status_code=409, detail="Сначала создайте главный аккаунт")
+    try:
+        user = accounts.create(body.username, body.password)
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    _prepare_library(user.id)
+    _set_session_cookie(response, accounts.create_session(user))
+    return {"user": user.public()}
+
+
+@app.post("/api/auth/login")
+async def auth_login(body: Credentials, response: Response) -> dict:
+    if not accounts.initialized():
+        raise HTTPException(status_code=409, detail="Аккаунтов ещё нет — создайте главный аккаунт")
+    try:
+        user = accounts.authenticate(body.username, body.password)
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    _set_session_cookie(response, accounts.create_session(user))
+    return {"user": user.public()}
+
+
+@app.post("/api/auth/logout")
+async def auth_logout(request: Request, response: Response) -> dict:
+    accounts.delete_session(_session_token(request))
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    return {"status": "ok"}
+
+
+@app.get("/api/auth/me")
+async def auth_me(request: Request) -> dict:
+    user: User = request.state.user
+    return {"user": user.public()}
+
+
 @app.get("/api/health")
-async def health() -> dict:
+async def health(request: Request) -> dict:
+    user = _current_user(request)
+    tracks = albums = 0
+    if user:
+        library = library_for(user.id)
+        tracks = len(library.tracks)
+        albums = len(library.albums)
     return {
         "status": "ok",
         "name": "ASH",
@@ -137,20 +294,20 @@ async def health() -> dict:
         "version": config.VERSION,
         "server_time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "uptime_seconds": round(time.time() - STARTED_AT, 1),
-        "tracks": len(library.tracks),
-        "albums": len(library.albums),
-        "library_version": library.version,
+        "tracks": tracks,
+        "albums": albums,
+        "auth_required": True,
     }
 
 
 @app.get("/api/library")
-async def get_library() -> dict:
+async def get_library(library: Library = Depends(current_library)) -> dict:
     await run_in_threadpool(library.refresh_if_stale)
     return library.library_payload()
 
 
 @app.post("/api/library/rescan")
-async def rescan() -> dict:
+async def rescan(library: Library = Depends(current_library)) -> dict:
     before = len(library.tracks)
     await run_in_threadpool(library.scan)
     return {
@@ -163,21 +320,21 @@ async def rescan() -> dict:
 
 
 @app.get("/api/sync/manifest")
-async def sync_manifest() -> dict:
+async def sync_manifest(library: Library = Depends(current_library)) -> dict:
     return library.sync_manifest()
 
 
 @app.get("/api/tracks/{track_id}")
-async def track_meta(track_id: str) -> dict:
-    track = _track_or_404(track_id)
+async def track_meta(track_id: str, library: Library = Depends(current_library)) -> dict:
+    track = _track_or_404(library, track_id)
     payload = track.to_dict()
     payload["sha256"] = await run_in_threadpool(library.ensure_hash, track)
     return payload
 
 
 @app.get("/api/tracks/{track_id}/stream")
-async def stream_track(track_id: str, request: Request) -> Response:
-    track = _track_or_404(track_id)
+async def stream_track(track_id: str, request: Request, library: Library = Depends(current_library)) -> Response:
+    track = _track_or_404(library, track_id)
     path = library.path_for(track)
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Файл отсутствует на сервере")
@@ -186,8 +343,12 @@ async def stream_track(track_id: str, request: Request) -> Response:
 
 
 @app.get("/api/tracks/{track_id}/download")
-async def download_track(track_id: str, request: Request) -> Response:
-    track = _track_or_404(track_id)
+async def download_track(
+    track_id: str,
+    request: Request,
+    library: Library = Depends(current_library),
+) -> Response:
+    track = _track_or_404(library, track_id)
     path = library.path_for(track)
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Файл отсутствует на сервере")
@@ -208,7 +369,7 @@ async def download_track(track_id: str, request: Request) -> Response:
 
 
 @app.get("/api/albums/{album_id}/cover")
-async def album_cover(album_id: str) -> Response:
+async def album_cover(album_id: str, library: Library = Depends(current_library)) -> Response:
     art = await run_in_threadpool(library.cover_for_album, album_id)
     if not art:
         raise HTTPException(status_code=404, detail="Обложка не найдена")
@@ -221,9 +382,9 @@ async def album_cover(album_id: str) -> Response:
 
 
 @app.get("/api/tracks/{track_id}/cover")
-async def track_cover(track_id: str) -> Response:
-    track = _track_or_404(track_id)
-    return await album_cover(track.album_id)
+async def track_cover(track_id: str, library: Library = Depends(current_library)) -> Response:
+    track = _track_or_404(library, track_id)
+    return await album_cover(track.album_id, library)
 
 
 @app.middleware("http")

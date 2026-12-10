@@ -1,9 +1,11 @@
 
+import { auth, logout, requireAuth } from "./auth.js";
 import {
   STORES,
   dbDelete,
   dbGetAll,
   dbPut,
+  setDbUser,
   settingGet,
 } from "./db.js";
 import { Player, restoreVolume } from "./player.js";
@@ -262,7 +264,7 @@ function renderLibrary() {
       ? emptyState("Ничего не найдено", "Попробуйте изменить запрос или очистить поиск.")
       : emptyState(
           "Библиотека пуста",
-          "Сервер не отвечает или в папке /music нет музыки. Проверьте монтирование папки и нажмите «Синхронизация».",
+          "Сервер не отвечает или в папке /users/{id}/music нет музыки. Проверьте папку аккаунта и нажмите «Синхронизация».",
         );
     return;
   }
@@ -447,6 +449,12 @@ function renderOffline() {
 }
 
 function renderSettings() {
+  const user = auth.user;
+  setChip("#account-chip", user ? `id ${user.id}` : "—", user ? "ok" : "warn");
+  setText("#account-name", user?.username || "—");
+  setText("#account-id", user ? String(user.id) : "—");
+  setText("#account-music", user ? `/users/${user.id}/music` : "—");
+
   renderNetwork();
   renderStorage();
   renderSwInfo();
@@ -1095,6 +1103,12 @@ function bindEvents() {
     toast(ok ? "Сервер ASH отвечает" : "Сервер ASH недоступен", ok ? "" : "error");
   });
 
+  $("#logout-btn").addEventListener("click", async () => {
+    if (!confirmAction("Выйти из аккаунта?")) return;
+    await logout();
+    location.reload();
+  });
+
   $("#update-sw-btn").addEventListener("click", updateServiceWorker);
   $("#clear-cache-btn").addEventListener("click", clearUiCache);
 
@@ -1210,6 +1224,9 @@ function bindEvents() {
 }
 
 async function init() {
+  const user = await requireAuth();
+  setDbUser(user.id);
+
   applyInitialRoute();
   try {
     await restoreVolume($("#audio"));

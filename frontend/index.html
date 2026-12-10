@@ -40,6 +40,29 @@
     <symbol id="i-shield" viewBox="0 0 24 24"><path d="M11.46 20.846a12 12 0 0 1 -7.96 -14.846a12 12 0 0 0 8.5 -3a12 12 0 0 0 8.5 3a12 12 0 0 1 -.09 7.06"/><path d="M15 19l2 2l4 -4"/></symbol>
   </svg>
 
+  <div class="auth" id="auth-screen" hidden>
+    <form class="auth-card" id="auth-form" data-mode="login" autocomplete="on">
+      <span class="brand-mark auth-logo" aria-hidden="true"><img src="icons/icon-192.png" alt=""></span>
+      <h1 id="auth-title">Вход в ASH</h1>
+      <p class="auth-subtitle" id="auth-subtitle">Введите имя пользователя и пароль.</p>
+      <label class="auth-field">
+        <span>Имя пользователя</span>
+        <input type="text" id="auth-username" name="username" autocomplete="username" maxlength="32" spellcheck="false" required>
+      </label>
+      <label class="auth-field">
+        <span>Пароль</span>
+        <input type="password" id="auth-password" name="password" autocomplete="current-password" required>
+      </label>
+      <label class="auth-field" id="auth-confirm-row" hidden>
+        <span>Повторите пароль</span>
+        <input type="password" id="auth-confirm" name="confirm" autocomplete="new-password">
+      </label>
+      <p class="auth-error" id="auth-error" role="alert" hidden></p>
+      <button class="btn primary auth-submit" id="auth-submit" type="submit">Войти</button>
+      <button class="auth-switch" id="auth-switch" type="button" hidden></button>
+    </form>
+  </div>
+
   <div class="app">
     <header class="topbar">
       <a class="brand" href="#library" data-view-link="library">
@@ -250,6 +273,24 @@
                   <svg class="icon"><use href="#i-trash"/></svg><span>Очистить кэш UI</span>
                 </button>
               </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Аккаунт</h2>
+                <span class="chip" id="account-chip">—</span>
+              </div>
+              <dl class="kv">
+                <div><dt>Пользователь</dt><dd id="account-name">—</dd></div>
+                <div><dt>ID</dt><dd id="account-id">—</dd></div>
+                <div><dt>Музыка</dt><dd id="account-music">—</dd></div>
+              </dl>
+              <div class="settings-actions">
+                <button class="btn danger ghost" type="button" id="logout-btn">
+                  <svg class="icon"><use href="#i-back"/></svg><span>Выйти из аккаунта</span>
+                </button>
+              </div>
+              <p class="hint">Библиотека аккаунта лежит на диске рядом с проектом: <code>./users/{id}/music</code> (в контейнере — <code>/users/{id}/music</code>).</p>
             </div>
 
             <div class="card">

@@ -7,12 +7,9 @@ services:
     ports:
       - "7667:8000"
     environment:
-      ASH_MUSIC_DIR: /music
+      ASH_USERS_DIR: /users
       ASH_DATA_DIR: /data
       TZ: Europe/Moscow
     volumes:
-      - ./music:/music:ro
-      - ash-data:/data
-
-volumes:
-  ash-data:
+      - ./users:/users
+      - ./data:/data

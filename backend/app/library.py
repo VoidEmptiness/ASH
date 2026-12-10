@@ -127,15 +127,20 @@ class Library:
     def scan(self) -> None:
         with self._scan_lock:
             started = time.time()
-            self.music_dir.mkdir(parents=True, exist_ok=True)
-            self.data_dir.mkdir(parents=True, exist_ok=True)
-            self.covers_dir.mkdir(parents=True, exist_ok=True)
             tracks: dict[str, Track] = {}
             errors = 0
-            if not self.music_dir.is_dir():
-                self.scan_error = f"Музыкальная папка не найдена: {self.music_dir}"
-                log.warning(self.scan_error)
-            else:
+            scan_error: str | None = None
+            try:
+                self.music_dir.mkdir(parents=True, exist_ok=True)
+                self.data_dir.mkdir(parents=True, exist_ok=True)
+                self.covers_dir.mkdir(parents=True, exist_ok=True)
+            except OSError as exc:
+                scan_error = f"Нет доступа к папке музыки {self.music_dir}: {exc}"
+                log.warning(scan_error)
+            if scan_error is None and not self.music_dir.is_dir():
+                scan_error = f"Музыкальная папка не найдена: {self.music_dir}"
+                log.warning(scan_error)
+            if scan_error is None:
                 for path in sorted(self.music_dir.rglob("*")):
                     if not path.is_file() or path.suffix.lower() not in AUDIO_EXTS:
                         continue
@@ -150,7 +155,7 @@ class Library:
             self.albums = self._aggregate_albums(tracks)
             self.version = int(time.time() * 1000)
             self.scanned_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-            self.scan_error = None if self.tracks else self.scan_error
+            self.scan_error = scan_error
             self._scan_signature = self._signature()
             log.info(
                 "Скан завершён: %s треков, %s альбомов, ошибок %s, %.2f с",
@@ -182,6 +187,10 @@ class Library:
             except OSError:
                 continue
         return tuple(sorted(items))
+
+    def ensure_scanned(self) -> None:
+        if self._scan_signature is None:
+            self.scan()
 
     def refresh_if_stale(self) -> bool:
         signature = self._signature()

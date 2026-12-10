@@ -1,6 +1,6 @@
 
-const DB_NAME = "ash-db";
 const DB_VERSION = 1;
+let dbName = "ash-db";
 
 export const STORES = {
   tracks: "tracks",
@@ -11,6 +11,13 @@ export const STORES = {
 };
 
 let dbPromise = null;
+
+export function setDbUser(userId) {
+  const next = `ash-db-u${Number(userId) || 0}`;
+  if (next === dbName) return;
+  dbName = next;
+  dbPromise = null;
+}
 
 function requestToPromise(request) {
   return new Promise((resolve, reject) => {
@@ -34,7 +41,7 @@ export function openDB() {
       reject(new Error("IndexedDB не поддерживается этим браузером"));
       return;
     }
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    const request = indexedDB.open(dbName, DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORES.tracks)) {

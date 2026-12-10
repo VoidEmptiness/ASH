@@ -1,5 +1,5 @@
 
-const VERSION = "1.0.5";
+const VERSION = "1.0.8";
 const SHELL_CACHE = `ash-shell-v${VERSION}`;
 const RUNTIME_CACHE = `ash-runtime-v${VERSION}`;
 const COVER_CACHE = "ash-covers";
@@ -10,6 +10,7 @@ const SHELL_ASSETS = [
   "./css/style.css",
   "./manifest.webmanifest",
   "./js/app.js",
+  "./js/auth.js",
   "./js/db.js",
   "./js/storage.js",
   "./js/sync.js",
@@ -171,7 +172,7 @@ self.addEventListener("fetch", (event) => {
       return;
     }
     if (path.includes("/api/library") || path.includes("/api/sync/manifest")) {
-      event.respondWith(networkFirstJson(request));
+      event.respondWith(fetch(request));
       return;
     }
     return;

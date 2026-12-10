@@ -3,7 +3,7 @@ FROM python:3.13-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
-    ASH_MUSIC_DIR=/music \
+    ASH_USERS_DIR=/users \
     ASH_DATA_DIR=/data
 
 WORKDIR /srv
@@ -16,7 +16,7 @@ RUN pip install --no-cache-dir -r /srv/backend/requirements.txt
 COPY backend /srv/backend
 COPY frontend /srv/frontend
 
-RUN mkdir -p /music /data && chown -R ash:ash /data
+RUN mkdir -p /users /data && chown -R ash:ash /users /data
 
 USER ash
 
