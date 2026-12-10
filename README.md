@@ -78,6 +78,7 @@ docker compose up -d --build
 | `GET` | `/api/auth/me` | Текущий аккаунт |
 | `GET` | `/api/library` | Треки и альбомы |
 | `POST` | `/api/library/rescan` | Пересканировать папку музыки |
+| `POST` | `/api/library/upload` | Загрузить аудиофайлы (`multipart/form-data`, поле `files`) |
 | `GET` | `/api/tracks/{id}` | Метаданные трека + SHA-256 |
 | `GET` | `/api/tracks/{id}/stream` | Аудиопоток с `Range` |
 | `GET` | `/api/tracks/{id}/download` | Файл целиком, `ETag` и `X-ASH-SHA256` |
@@ -115,5 +116,5 @@ frontend/
 - Папки аккаунтов создаются в `./users/{id}/music` автоматически. Контейнер работает от uid 1000, поэтому папки `./users` и `./data` должны принадлежать uid 1000 (обычный пользователь, создавший их через `mkdir -p users data`).
 - Если права не совпадают (в `docker compose logs ash` видно `Permission denied`), выполните на хосте: `sudo chown -R 1000:1000 users data` и перезапустите `docker compose restart ash`.
 - Базу можно читать напрямую: `sqlite3 data/ash.db 'select id, username from users;'` (SQLite в режиме WAL — рядом с `ash.db` лежат `ash.db-wal` и `ash.db-shm`, копируйте все три файла вместе).
-- Добавленные на диске файлы подхватываются кнопкой «Пересканировать» в настройках или `POST /api/library/rescan`.
+- Музыку можно загрузить прямо из интерфейса кнопкой «Загрузить музыку» в библиотеке или положить файлы в папку аккаунта; добавленные на диске файлы подхватываются кнопкой «Пересканировать» в настройках или `POST /api/library/rescan`.
 - Все `/api/*`, кроме `health` и `auth/*`, требуют cookie-сессии входа.

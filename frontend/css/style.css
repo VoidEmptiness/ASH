@@ -225,6 +225,9 @@ button, input { font: inherit; color: inherit; }
 .search input { flex: 1; background: transparent; border: 0; outline: 0; color: var(--text); font-size: 13px; }
 .search input::placeholder { color: var(--muted); }
 
+.library-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.upload-card { border-color: rgba(214, 148, 92, 0.22); }
+
 .track-list { display: flex; flex-direction: column; gap: 1px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: rgba(255, 255, 255, 0.015); }
 
 .track-row {

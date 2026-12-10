@@ -41,6 +41,7 @@ import {
 } from "./utils.js";
 
 const VALID_VIEWS = ["library", "albums", "playlists", "downloads", "settings"];
+const AUDIO_EXTENSIONS = new Set([".mp3", ".flac", ".opus", ".ogg", ".m4a", ".m4b", ".aac", ".wav", ".webm"]);
 
 const state = {
   tracks: [],
@@ -62,6 +63,8 @@ const state = {
 };
 
 let player = null;
+let uploadItems = [];
+let uploading = false;
 let toastTimer = null;
 let queueTimer = null;
 let storageTimer = null;
@@ -262,13 +265,143 @@ function renderLibrary() {
   if (!tracks.length) {
     list.innerHTML = state.tracks.length
       ? emptyState("Ничего не найдено", "Попробуйте изменить запрос или очистить поиск.")
-      : emptyState(
+              : emptyState(
           "Библиотека пуста",
-          "Сервер не отвечает или в папке /users/{id}/music нет музыки. Проверьте папку аккаунта и нажмите «Синхронизация».",
+          "Нажмите «Загрузить музыку» или положите файлы в папку /users/{id}/music и выполните синхронизацию.",
         );
     return;
   }
   list.innerHTML = trackRows(tracks);
+}
+
+function fileExtension(name) {
+  const index = String(name || "").lastIndexOf(".");
+  return index >= 0 ? String(name).slice(index).toLowerCase() : "";
+}
+
+function uploadStatusText(item) {
+  if (item.status === "pending") return "В очереди";
+  if (item.status === "uploading") return `Отправка ${Math.round((item.ratio || 0) * 100)}%`;
+  if (item.status === "done") return "Загружено";
+  return `Ошибка: ${item.error || "не удалось загрузить"}`;
+}
+
+function renderUploadPanel() {
+  const card = $("#upload-card");
+  if (!card) return;
+  if (!uploadItems.length) {
+    card.hidden = true;
+    return;
+  }
+  card.hidden = false;
+  const done = uploadItems.filter((item) => item.status === "done").length;
+  const failed = uploadItems.filter((item) => item.status === "failed").length;
+  const finished = done + failed;
+  setChip(
+    "#upload-state",
+    uploading ? `Загрузка ${finished + 1} из ${uploadItems.length}` : `${done} из ${uploadItems.length}`,
+    failed ? "bad" : uploading ? "warn" : "ok",
+  );
+  $("#upload-list").innerHTML = uploadItems
+    .map((item) => {
+      const ratio = item.status === "done" ? 1 : item.ratio || 0;
+      return `<div class="queue-item${item.status === "failed" ? " failed" : ""}">
+        <span class="q-name">${escapeHtml(item.name)}</span>
+        <span class="q-status">${escapeHtml(uploadStatusText(item))}</span>
+        <span class="q-bar"><i style="width:${Math.round(ratio * 100)}%"></i></span>
+      </div>`;
+    })
+    .join("");
+}
+
+function uploadSingleFile(file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    form.append("files", file, file.name);
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", api("library/upload"));
+    xhr.upload.addEventListener("progress", (event) => {
+      if (event.lengthComputable) onProgress(event.loaded / event.total);
+    });
+    xhr.addEventListener("load", () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve();
+        return;
+      }
+      let message = `HTTP ${xhr.status}`;
+      try {
+        message = JSON.parse(xhr.responseText).detail || message;
+      } catch {
+      }
+      reject(new Error(message));
+    });
+    xhr.addEventListener("error", () => reject(new Error("Сетевая ошибка")));
+    xhr.addEventListener("abort", () => reject(new Error("Загрузка отменена")));
+    xhr.send(form);
+  });
+}
+
+async function uploadMusic(files) {
+  if (uploading) {
+    toast("Загрузка уже выполняется", "error");
+    return;
+  }
+  const accepted = [];
+  let skipped = 0;
+  for (const file of files) {
+    if (AUDIO_EXTENSIONS.has(fileExtension(file.name))) accepted.push(file);
+    else skipped += 1;
+  }
+  if (!accepted.length) {
+    toast("Выберите аудиофайлы: MP3, FLAC, Opus, OGG, M4A, AAC, WAV или WebM", "error");
+    return;
+  }
+  if (!navigator.onLine) {
+    toast("Нет сети — загрузка музыки на сервер недоступна", "error");
+    return;
+  }
+  if (skipped) toast(`Пропущено файлов с неподдерживаемым форматом: ${skipped}`, "error");
+
+  uploading = true;
+  const button = $("#upload-btn");
+  if (button) button.disabled = true;
+  uploadItems = accepted.map((file) => ({
+    name: file.name,
+    file,
+    status: "pending",
+    ratio: 0,
+    error: null,
+  }));
+  renderUploadPanel();
+
+  let saved = 0;
+  for (const item of uploadItems) {
+    item.status = "uploading";
+    renderUploadPanel();
+    try {
+      await uploadSingleFile(item.file, (ratio) => {
+        item.ratio = ratio;
+        renderUploadPanel();
+      });
+      item.status = "done";
+      item.ratio = 1;
+      saved += 1;
+    } catch (error) {
+      item.status = "failed";
+      item.error = error.message;
+    }
+    renderUploadPanel();
+  }
+
+  uploading = false;
+  if (button) button.disabled = false;
+  renderUploadPanel();
+
+  if (saved) {
+    await manualSync(false);
+    renderAll();
+    toast(`Загружено на сервер: ${saved} ${plural(saved, "файл", "файла", "файлов")}`);
+  }
 }
 
 function renderAlbums() {
@@ -1001,6 +1134,13 @@ function bindEvents() {
   $("#search-input").addEventListener("input", (event) => {
     state.search = event.target.value;
     renderLibrary();
+  });
+
+  $("#upload-btn").addEventListener("click", () => $("#upload-input").click());
+  $("#upload-input").addEventListener("change", (event) => {
+    const files = Array.from(event.target.files || []);
+    event.target.value = "";
+    if (files.length) uploadMusic(files);
   });
 
   $("#library-list").addEventListener("click", onTrackListClick);

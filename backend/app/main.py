@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import mimetypes
+import re
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -9,7 +10,7 @@ from pathlib import Path
 from typing import Iterator
 from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -18,7 +19,7 @@ from pydantic import BaseModel
 
 from . import config
 from .accounts import SESSION_TTL, AccountStore, AuthError, User
-from .library import MIME_BY_EXT, Library
+from .library import AUDIO_EXTS, MIME_BY_EXT, Library
 
 logging.basicConfig(
     level=logging.INFO,
@@ -316,6 +317,85 @@ async def rescan(library: Library = Depends(current_library)) -> dict:
         "tracks": len(library.tracks),
         "albums": len(library.albums),
         "added": max(len(library.tracks) - before, 0),
+    }
+
+
+UPLOAD_CHUNK = 1024 * 1024
+_UNSAFE_NAME_CHARS = re.compile(r'[\\/:*?"<>|\x00-\x1f\x7f]')
+
+
+def _upload_name(raw: str) -> str:
+    name = (raw or "").replace("\\", "/").split("/")[-1].strip()
+    name = _UNSAFE_NAME_CHARS.sub("_", name).lstrip(".")
+    return name
+
+
+def _unique_upload_path(directory: Path, name: str) -> Path:
+    target = directory / name
+    if not target.exists():
+        return target
+    index = 2
+    while True:
+        candidate = directory / f"{target.stem} ({index}){target.suffix}"
+        if not candidate.exists():
+            return candidate
+        index += 1
+
+
+@app.post("/api/library/upload")
+async def upload_tracks(
+    files: list[UploadFile] = File(...),
+    library: Library = Depends(current_library),
+) -> dict:
+    if not files:
+        raise HTTPException(status_code=400, detail="Не выбрано ни одного файла")
+    await run_in_threadpool(library.music_dir.mkdir, parents=True, exist_ok=True)
+
+    saved: list[str] = []
+    rejected: list[str] = []
+    for upload in files:
+        original = upload.filename or ""
+        name = _upload_name(original)
+        if not name or Path(name).suffix.lower() not in AUDIO_EXTS:
+            rejected.append(original or "без имени")
+            await upload.close()
+            continue
+
+        target = _unique_upload_path(library.music_dir, name)
+        temp = target.with_name(f"{target.name}.part")
+        size = 0
+        try:
+            with temp.open("wb") as handle:
+                while chunk := await upload.read(UPLOAD_CHUNK):
+                    handle.write(chunk)
+                    size += len(chunk)
+            if size == 0:
+                raise OSError("пустой файл")
+            temp.replace(target)
+        except OSError as exc:
+            temp.unlink(missing_ok=True)
+            raise HTTPException(
+                status_code=500, detail=f"Не удалось сохранить {name}: {exc}"
+            ) from exc
+        finally:
+            await upload.close()
+        saved.append(target.name)
+
+    if not saved:
+        raise HTTPException(
+            status_code=400,
+            detail="Неподдерживаемый формат. Принимаются MP3, FLAC, Opus, OGG, M4A, AAC, WAV и WebM",
+        )
+
+    await run_in_threadpool(library.scan)
+    log.info("Загружено файлов: %s (%s)", len(saved), ", ".join(saved))
+    return {
+        "status": "ok",
+        "saved": saved,
+        "rejected": rejected,
+        "version": library.version,
+        "tracks": len(library.tracks),
+        "albums": len(library.albums),
     }
 
 
