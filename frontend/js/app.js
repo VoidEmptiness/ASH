@@ -38,10 +38,11 @@ import {
   formatTime,
   plural,
   timeAgo,
+  trackCoverUrl,
 } from "./utils.js";
 
 const VALID_VIEWS = ["library", "albums", "playlists", "downloads", "settings"];
-const AUDIO_EXTENSIONS = new Set([".mp3", ".flac", ".opus", ".ogg", ".m4a", ".m4b", ".aac", ".wav", ".webm"]);
+const AUDIO_EXTENSIONS = new Set([".mp3", ".flac", ".opus", ".ogg", ".m4a", ".m4b", ".aac", ".wav", ".webm", ".mp4", ".mkv"]);
 
 const state = {
   tracks: [],
@@ -150,10 +151,8 @@ function playlistTracks(playlistId) {
     .filter(Boolean);
 }
 
-function coverMarkup(albumId, title, className = "t-cover") {
-  return `<div class="${className}"><span>${escapeHtml(firstLetter(title))}</span><img data-cover src="${albumCoverUrl(
-    albumId,
-  )}" alt="" loading="lazy"></div>`;
+function coverMarkup(url, title, className = "t-cover") {
+  return `<div class="${className}"><span>${escapeHtml(firstLetter(title))}</span><img data-cover src="${url}" alt="" loading="lazy"></div>`;
 }
 
 function trackRows(tracks, { playlistId = null } = {}) {
@@ -186,7 +185,7 @@ function trackRows(tracks, { playlistId = null } = {}) {
       return `<div class="track-row${playing ? " playing" : ""}" role="button" tabindex="0" data-id="${track.id}" data-index="${index}">
         <span class="t-index">${index + 1}</span>
         <div class="t-main">
-          ${coverMarkup(track.album_id, track.album)}
+          ${coverMarkup(trackCoverUrl(track.id), track.album)}
           <div class="t-names">
             <span class="t-title">${escapeHtml(track.title)}</span>
             <span class="t-artist">${escapeHtml(track.artist)}</span>
@@ -353,7 +352,7 @@ async function uploadMusic(files) {
     else skipped += 1;
   }
   if (!accepted.length) {
-    toast("Выберите аудиофайлы: MP3, FLAC, Opus, OGG, M4A, AAC, WAV или WebM", "error");
+    toast("Выберите аудиофайлы: MP3, FLAC, Opus, OGG, M4A, AAC, WAV, WebM, MP4 или MKV", "error");
     return;
   }
   if (!navigator.onLine) {
@@ -441,7 +440,7 @@ function renderAlbumDetail() {
   const tracks = album.track_ids.map((id) => state.byId.get(id)).filter(Boolean);
   state.viewList = tracks;
   $("#album-hero").innerHTML = `
-    ${coverMarkup(album.id, album.title, "album-art")}
+    ${coverMarkup(albumCoverUrl(album.id), album.title, "album-art")}
     <div class="hero-text">
       <h1>${escapeHtml(album.title)}</h1>
       <p>${escapeHtml(album.artist)}${album.year ? ` • ${album.year}` : ""} • ${tracks.length} тр. • ${formatTime(
@@ -769,10 +768,10 @@ function renderPlayer(snapshot) {
     setText("#np-artist", track.artist);
     const cover = $("#np-cover");
     const letter = firstLetter(track.album);
-    if (cover.dataset.album !== track.album_id) {
-      cover.dataset.album = track.album_id || "";
-      cover.innerHTML = `<span>${escapeHtml(letter)}</span><img data-cover src="${albumCoverUrl(
-        track.album_id,
+    if (cover.dataset.track !== track.id) {
+      cover.dataset.track = track.id || "";
+      cover.innerHTML = `<span>${escapeHtml(letter)}</span><img data-cover src="${trackCoverUrl(
+        track.id,
       )}" alt="">`;
     }
   } else {

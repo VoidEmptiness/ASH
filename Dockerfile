@@ -11,7 +11,10 @@ WORKDIR /srv
 RUN useradd --system --uid 1000 --create-home --shell /usr/sbin/nologin ash
 
 COPY backend/requirements.txt /srv/backend/requirements.txt
-RUN pip install --no-cache-dir -r /srv/backend/requirements.txt
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir -r /srv/backend/requirements.txt
 
 COPY backend /srv/backend
 COPY frontend /srv/frontend

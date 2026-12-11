@@ -51,9 +51,11 @@ def library_for(user_id: int) -> Library:
     with _libraries_lock:
         library = _libraries.get(user_id)
         if library is None:
+            user_dir = config.USERS_DIR / str(user_id)
             library = Library(
-                config.USERS_DIR / str(user_id) / "music",
-                config.DATA_DIR / "users" / str(user_id),
+                user_dir / "music",
+                user_dir,
+                legacy_dir=config.DATA_DIR / "users" / str(user_id),
             )
             _libraries[user_id] = library
         return library
@@ -384,7 +386,7 @@ async def upload_tracks(
     if not saved:
         raise HTTPException(
             status_code=400,
-            detail="Неподдерживаемый формат. Принимаются MP3, FLAC, Opus, OGG, M4A, AAC, WAV и WebM",
+            detail="Неподдерживаемый формат. Принимаются MP3, FLAC, Opus, OGG, M4A, AAC, WAV, WebM, MP4 и MKV",
         )
 
     await run_in_threadpool(library.scan)
@@ -464,7 +466,15 @@ async def album_cover(album_id: str, library: Library = Depends(current_library)
 @app.get("/api/tracks/{track_id}/cover")
 async def track_cover(track_id: str, library: Library = Depends(current_library)) -> Response:
     track = _track_or_404(library, track_id)
-    return await album_cover(track.album_id, library)
+    art = await run_in_threadpool(library.cover_for_track, track)
+    if not art:
+        raise HTTPException(status_code=404, detail="Обложка не найдена")
+    data, mime = art
+    return Response(
+        content=data,
+        media_type=mime,
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
 
 
 @app.middleware("http")

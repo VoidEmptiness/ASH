@@ -50,6 +50,10 @@ export function albumCoverUrl(albumId) {
   return api(`albums/${encodeURIComponent(albumId)}/cover`);
 }
 
+export function trackCoverUrl(trackId) {
+  return api(`tracks/${encodeURIComponent(trackId)}/cover`);
+}
+
 export function debounce(fn, wait = 200) {
   let timer = null;
   return (...args) => {

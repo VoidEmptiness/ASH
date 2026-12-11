@@ -258,7 +258,8 @@ button, input { font: inherit; color: inherit; }
   color: #55535a; font-size: 12px; font-weight: 700; overflow: hidden;
   border: 1px solid var(--line);
 }
-.t-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.t-cover img { width: 100%; height: 100%; object-fit: cover; display: block; grid-area: 1 / 1; }
+.t-cover:has(img) > span { display: none; }
 .t-names { min-width: 0; }
 .t-title { display: block; font-size: 13.5px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .t-artist { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -303,7 +304,8 @@ button, input { font: inherit; color: inherit; }
   transition: border-color 0.18s, transform 0.18s;
 }
 .album-card:hover .album-art { border-color: rgba(255, 255, 255, 0.22); transform: translateY(-2px); }
-.album-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.album-art img { width: 100%; height: 100%; object-fit: cover; display: block; grid-area: 1 / 1; }
+.album-art:has(img) > span { display: none; }
 .album-art::after {
   content: "";
   position: absolute; inset: 0;
@@ -411,7 +413,8 @@ button, input { font: inherit; color: inherit; }
   display: grid; place-items: center;
   color: #5b595e; font-weight: 700; font-size: 15px; overflow: hidden;
 }
-.np-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.np-cover img { width: 100%; height: 100%; object-fit: cover; display: block; grid-area: 1 / 1; }
+.np-cover:has(img) > span { display: none; }
 .np-text { min-width: 0; display: flex; flex-direction: column; }
 .np-text strong { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .np-text span { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

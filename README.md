@@ -22,7 +22,7 @@ docker compose up -d --build
 
 - Музыка лежит **на диске хоста**, не в томе Докера `./users/{user_id}/music` (в контейнере это `/users/{user_id}/music`). Файлы можно класть, читать и заменять напрямую.
 - Аккаунты, сессии и хэши паролей — в SQLite `./data/ash.db` **на диске хоста** (в контейнере `/data/ash.db`); пароли хранятся как PBKDF2-SHA256 с солью.
-- Обложки и кэш хэшей тоже на диске: `./data/users/{user_id}`.
+- Обложки и кэш хэшей лежат рядом с музыкой: `./users/{user_id}/covers` и `./users/{user_id}/hashes.json`.
 - Проверить состояние: `curl http://localhost:7667/api/health`.
 - Пересканировать библиотеку: кнопка в «Настройках» или
   `curl -X POST http://localhost:7667/api/library/rescan`.
@@ -33,7 +33,7 @@ docker compose up -d --build
 | Переменная | По умолчанию | Назначение |
 |---|---|---|
 | `ASH_USERS_DIR` | `/users` | Папки аккаунтов: `{ASH_USERS_DIR}/{id}/music` |
-| `ASH_DATA_DIR` | `/data` | База аккаунтов и сессий SQLite, обложки, кэш SHA-256 (на хосте `./data`) |
+| `ASH_DATA_DIR` | `/data` | База аккаунтов и сессий SQLite (на хосте `./data`) |
 | `ASH_FRONTEND_DIR` | `../frontend` | Собранная PWA |
 
 ## Как устроено офлайн-хранилище
@@ -112,7 +112,7 @@ frontend/
 - Офлайн-загрузка держит файл в памяти до проверки SHA-256 — для очень больших FLAC на слабых устройствах это заметно. Хэширование «на лету» потребовало бы дополнительного кода.
 - Background Sync поддерживается Chromium; Safari/Firefox продолжат очередь при открытом приложении.
 - OPFS через `createWritable` требует современного браузера (Chromium 86+, Firefox 111+, Safari 17.4+).
-- Сервер не изменяет музыку, но кэш хэшей и обложки пишет в `./data` (в контейнере `/data`).
+- Сервер не изменяет музыку, но кэш хэшей и обложки пишет в папку аккаунта: `./users/{id}/hashes.json` и `./users/{id}/covers` (в контейнере `/users/{id}`).
 - Папки аккаунтов создаются в `./users/{id}/music` автоматически. Контейнер работает от uid 1000, поэтому папки `./users` и `./data` должны принадлежать uid 1000 (обычный пользователь, создавший их через `mkdir -p users data`).
 - Если права не совпадают (в `docker compose logs ash` видно `Permission denied`), выполните на хосте: `sudo chown -R 1000:1000 users data` и перезапустите `docker compose restart ash`.
 - Базу можно читать напрямую: `sqlite3 data/ash.db 'select id, username from users;'` (SQLite в режиме WAL — рядом с `ash.db` лежат `ash.db-wal` и `ash.db-shm`, копируйте все три файла вместе).

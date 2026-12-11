@@ -6,6 +6,9 @@ import io
 import json
 import logging
 import os
+import shutil
+import struct
+import subprocess
 import threading
 import time
 from dataclasses import asdict, dataclass
@@ -28,6 +31,8 @@ AUDIO_EXTS = {
     ".aac",
     ".wav",
     ".webm",
+    ".mp4",
+    ".mkv",
 }
 MIME_BY_EXT = {
     ".mp3": "audio/mpeg",
@@ -39,10 +44,112 @@ MIME_BY_EXT = {
     ".aac": "audio/aac",
     ".wav": "audio/wav",
     ".webm": "audio/webm",
+    ".mp4": "video/mp4",
+    ".mkv": "video/x-matroska",
 }
 IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp")
 IMAGE_STEMS = ("cover", "folder", "front", "album", "albumart")
+MATROSKA_EXTS = {".webm", ".mkv"}
+VIDEO_EXTS = {".webm", ".mkv", ".mp4"}
 CHUNK = 1024 * 256
+
+_EBML_SEGMENT = 0x18538067
+_EBML_INFO = 0x1549A966
+_EBML_TIMECODE_SCALE = 0x2AD7B1
+_EBML_DURATION = 0x4489
+_EBML_ATTACHMENTS = 0x1941A469
+_EBML_ATTACHED_FILE = 0x61A7
+_EBML_FILE_DATA = 0x465C
+_EBML_FILE_MIME = 0x4660
+_MAX_COVER_BYTES = 20 * 1024 * 1024
+
+
+def _read_ebml_vint(handle, is_id: bool) -> tuple[int, bool]:
+    first = handle.read(1)
+    if not first:
+        raise EOFError("конец файла")
+    byte = first[0]
+    length = 1
+    mask = 0x80
+    while not (byte & mask):
+        mask >>= 1
+        length += 1
+        if length > 8:
+            raise ValueError("некорректный EBML VINT")
+    value = byte if is_id else byte & (mask - 1)
+    extra = handle.read(length - 1)
+    if len(extra) != length - 1:
+        raise EOFError("конец файла")
+    for part in extra:
+        value = (value << 8) | part
+    unknown = not is_id and value == (1 << (7 * length)) - 1
+    return value, unknown
+
+
+def _iter_ebml_elements(handle, end: int):
+    while handle.tell() < end:
+        try:
+            element_id, _ = _read_ebml_vint(handle, True)
+            size, unknown = _read_ebml_vint(handle, False)
+        except (EOFError, ValueError):
+            return
+        start = handle.tell()
+        stop = end if unknown else min(start + size, end)
+        yield element_id, start, stop
+        handle.seek(stop)
+
+
+def _parse_matroska_info(handle, start: int, stop: int) -> float:
+    scale = 1_000_000
+    units: float | None = None
+    for element_id, data_start, data_stop in _iter_ebml_elements(handle, stop):
+        handle.seek(data_start)
+        raw = handle.read(data_stop - data_start)
+        if element_id == _EBML_TIMECODE_SCALE and raw:
+            scale = int.from_bytes(raw, "big")
+        elif element_id == _EBML_DURATION and len(raw) in (4, 8):
+            units = struct.unpack(">f" if len(raw) == 4 else ">d", raw)[0]
+    if not units:
+        return 0.0
+    return units * scale / 1_000_000_000
+
+
+def _parse_matroska_attachment(handle, start: int, stop: int) -> tuple[bytes, str] | None:
+    data: bytes | None = None
+    mime: str | None = None
+    for element_id, data_start, data_stop in _iter_ebml_elements(handle, stop):
+        handle.seek(data_start)
+        if element_id == _EBML_FILE_MIME:
+            mime = handle.read(data_stop - data_start).decode("ascii", "replace")
+        elif element_id == _EBML_FILE_DATA:
+            if data_stop - data_start > _MAX_COVER_BYTES:
+                return None
+            data = handle.read(data_stop - data_start)
+    if data and (mime or "").startswith("image/"):
+        return data, mime or sniff_image_mime(data)
+    return None
+
+
+def _read_matroska(path: Path, size: int) -> tuple[float, tuple[bytes, str] | None]:
+    """Длительность и вложенная обложка для WebM/MKV без внешних зависимостей."""
+    duration = 0.0
+    cover: tuple[bytes, str] | None = None
+    with path.open("rb") as handle:
+        for element_id, _start, stop in _iter_ebml_elements(handle, size):
+            if element_id != _EBML_SEGMENT:
+                continue
+            for child_id, child_start, child_stop in _iter_ebml_elements(handle, stop):
+                if child_id == _EBML_INFO:
+                    duration = _parse_matroska_info(handle, child_start, child_stop)
+                elif child_id == _EBML_ATTACHMENTS and cover is None:
+                    for file_id, file_start, file_stop in _iter_ebml_elements(handle, child_stop):
+                        if file_id != _EBML_ATTACHED_FILE:
+                            continue
+                        cover = _parse_matroska_attachment(handle, file_start, file_stop)
+                        if cover:
+                            break
+            break
+    return duration, cover
 
 
 def short_id(value: str, length: int = 16) -> str:
@@ -108,11 +215,15 @@ class Track:
 
 class Library:
 
-    def __init__(self, music_dir: Path, data_dir: Path) -> None:
+    def __init__(
+        self, music_dir: Path, user_dir: Path, legacy_dir: Path | None = None
+    ) -> None:
         self.music_dir = music_dir
-        self.data_dir = data_dir
-        self.covers_dir = data_dir / "covers"
-        self.hashes_path = data_dir / "hashes.json"
+        self.user_dir = user_dir
+        self.covers_dir = user_dir / "covers"
+        self.hashes_path = user_dir / "hashes.json"
+        if legacy_dir is not None:
+            self._migrate_legacy_cache(legacy_dir)
         self._scan_lock = threading.RLock()
         self._hash_lock = threading.Lock()
         self.tracks: dict[str, Track] = {}
@@ -123,6 +234,8 @@ class Library:
         self._scan_signature: tuple | None = None
         self._hash_cache: dict[str, dict[str, Any]] = self._load_hashes()
         self._cover_cache_hits: dict[str, bool] = {}
+        self._matroska_cache: dict[str, tuple[int, int, float, tuple[bytes, str] | None]] = {}
+        self._video_cover_misses: set[str] = set()
 
     def scan(self) -> None:
         with self._scan_lock:
@@ -135,7 +248,7 @@ class Library:
             except OSError as exc:
                 scan_error = f"Нет доступа к папке музыки {self.music_dir}: {exc}"
                 log.warning(scan_error)
-            for cache_dir in (self.data_dir, self.covers_dir):
+            for cache_dir in (self.user_dir, self.covers_dir):
                 try:
                     cache_dir.mkdir(parents=True, exist_ok=True)
                 except OSError as exc:
@@ -217,6 +330,9 @@ class Library:
                 duration = float(getattr(audio.info, "length", 0.0) or 0.0)
         except Exception:
             tags = None
+
+        if duration <= 0 and path.suffix.lower() in MATROSKA_EXTS:
+            duration = self._matroska_meta(path)[0]
 
         title = _first(tags.get("title")) if tags else None
         artist = _first(tags.get("artist")) if tags else None
@@ -364,6 +480,36 @@ class Library:
             ],
         }
 
+    def _migrate_legacy_cache(self, legacy_dir: Path) -> None:
+        """Переносит обложки и кэш хэшей из старого /data/users/{id}."""
+        legacy_hashes = legacy_dir / "hashes.json"
+        if legacy_hashes.is_file() and not self.hashes_path.exists():
+            try:
+                self.user_dir.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(legacy_hashes), str(self.hashes_path))
+                log.info("Кэш хэшей перенесён в %s", self.hashes_path)
+            except OSError as exc:
+                log.warning("Не удалось перенести кэш хэшей из %s: %s", legacy_dir, exc)
+
+        legacy_covers = legacy_dir / "covers"
+        if not legacy_covers.is_dir():
+            return
+        moved = 0
+        try:
+            self.covers_dir.mkdir(parents=True, exist_ok=True)
+            for item in legacy_covers.iterdir():
+                target = self.covers_dir / item.name
+                if item.is_file() and not target.exists():
+                    shutil.move(str(item), str(target))
+                    moved += 1
+            if not any(legacy_covers.iterdir()):
+                legacy_covers.rmdir()
+        except OSError as exc:
+            log.warning("Не удалось перенести обложки из %s: %s", legacy_covers, exc)
+            return
+        if moved:
+            log.info("Перенесено обложек в %s: %s", self.covers_dir, moved)
+
     def _load_hashes(self) -> dict[str, dict[str, Any]]:
         try:
             raw = json.loads(self.hashes_path.read_text("utf-8"))
@@ -379,7 +525,7 @@ class Library:
 
     def _save_hashes(self) -> None:
         try:
-            self.data_dir.mkdir(parents=True, exist_ok=True)
+            self.user_dir.mkdir(parents=True, exist_ok=True)
             tmp = self.hashes_path.with_suffix(".json.tmp")
             tmp.write_text(json.dumps(self._hash_cache, ensure_ascii=False), "utf-8")
             tmp.replace(self.hashes_path)
@@ -430,7 +576,86 @@ class Library:
             folder_art = self._folder_cover(path.parent)
             if folder_art:
                 return self._store_cover(album_id, folder_art)
+            video_art = self._video_cover(album_id, track)
+            if video_art:
+                return self._store_cover(album_id, video_art)
         return None
+
+    def cover_for_track(self, track: Track) -> tuple[bytes, str] | None:
+        """Обложка конкретного трека, а не всего альбома."""
+        cached = self._cached_cover(track.id)
+        if cached:
+            return cached
+
+        path = self.path_for(track)
+        art = self._embedded_cover(path)
+        if art:
+            return self._store_cover(track.id, art)
+        folder_art = self._folder_cover(path.parent)
+        if folder_art:
+            return self._store_cover(track.id, folder_art)
+        video_art = self._video_cover(track.id, track)
+        if video_art:
+            return self._store_cover(track.id, video_art)
+        return None
+
+    def _matroska_meta(self, path: Path) -> tuple[float, tuple[bytes, str] | None]:
+        try:
+            stat = path.stat()
+        except OSError:
+            return 0.0, None
+        key = str(path)
+        cached = self._matroska_cache.get(key)
+        if cached and cached[0] == stat.st_mtime_ns and cached[1] == stat.st_size:
+            return cached[2], cached[3]
+        try:
+            duration, cover = _read_matroska(path, stat.st_size)
+        except Exception as exc:
+            log.debug("Matroska %s: %s", path, exc)
+            duration, cover = 0.0, None
+        self._matroska_cache[key] = (stat.st_mtime_ns, stat.st_size, duration, cover)
+        return duration, cover
+
+    def _video_cover(self, scope: str, track: Track) -> tuple[bytes, str] | None:
+        """Кадр-обложка из видеофайла, если встроенной обложки нет (нужен ffmpeg)."""
+        path = self.path_for(track)
+        if path.suffix.lower() not in VIDEO_EXTS or not shutil.which("ffmpeg"):
+            return None
+        miss_key = f"{scope}:{track.id}:{track.mtime}"
+        if miss_key in self._video_cover_misses:
+            return None
+        seek = 5.0 if track.duration < 20 else min(track.duration * 0.2, 60.0)
+        command = [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-ss",
+            f"{seek:.1f}",
+            "-i",
+            str(path),
+            "-frames:v",
+            "1",
+            "-vf",
+            "scale=640:-2",
+            "-q:v",
+            "4",
+            "-f",
+            "image2pipe",
+            "-vcodec",
+            "mjpeg",
+            "pipe:1",
+        ]
+        try:
+            result = subprocess.run(command, capture_output=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            log.warning("Не удалось извлечь кадр из %s: %s", path, exc)
+            self._video_cover_misses.add(miss_key)
+            return None
+        data = result.stdout
+        if not data.startswith(b"\xff\xd8\xff"):
+            self._video_cover_misses.add(miss_key)
+            return None
+        return data, "image/jpeg"
 
     def _cached_cover(self, album_id: str) -> tuple[bytes, str] | None:
         for ext in IMAGE_EXTS:
@@ -454,6 +679,12 @@ class Library:
 
     def _embedded_cover(self, path: Path) -> tuple[bytes, str] | None:
         if self._cover_cache_hits.get(str(path)) is False:
+            return None
+        if path.suffix.lower() in MATROSKA_EXTS:
+            cover = self._matroska_meta(path)[1]
+            if cover:
+                return cover
+            self._cover_cache_hits[str(path)] = False
             return None
         try:
             audio = mutagen.File(path)
