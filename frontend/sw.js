@@ -1,5 +1,5 @@
 
-const VERSION = "1.0.9";
+const VERSION = "1.0.10";
 const SHELL_CACHE = `ash-shell-v${VERSION}`;
 const RUNTIME_CACHE = `ash-runtime-v${VERSION}`;
 const COVER_CACHE = "ash-covers";

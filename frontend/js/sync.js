@@ -161,6 +161,10 @@ export async function syncLibrary() {
   const payload = await fetchJson("library");
   const incoming = Array.isArray(payload.tracks) ? payload.tracks : [];
 
+  if (payload.scan_error && !incoming.length) {
+    return { ok: false, reason: "scan-error", error: payload.scan_error };
+  }
+
   const previous = await dbGetAll(STORES.tracks);
   const local = new Map(previous.map((track) => [track.id, track]));
   const merged = incoming.map((track) => {
@@ -179,7 +183,7 @@ export async function syncLibrary() {
   const removed = await replaceTracks(merged);
   for (const trackId of removed) {
     const offline = local.get(trackId)?.offline;
-    if (offline) await deleteMedia(trackId);
+    if (offline && !payload.scan_error) await deleteMedia(trackId);
     await removeQueueForTrack(trackId);
   }
 

@@ -816,11 +816,23 @@ function playRow(row) {
   player.playQueue(list, index);
 }
 
+async function ensurePersistence() {
+  if (!opfsSupported()) return false;
+  try {
+    if (await navigator.storage.persisted()) return true;
+  } catch {
+  }
+  const granted = await requestPersistence();
+  if (granted) await updateStorageUI();
+  return granted;
+}
+
 async function startOffline(track) {
   if (!navigator.onLine) {
     toast("Нет сети — скачивание можно начать при подключении к серверу", "error");
     return;
   }
+  await ensurePersistence();
   await enqueueDownload(track);
   await refreshQueue();
   renderAll();
@@ -1020,6 +1032,8 @@ async function manualSync(message = true) {
     toast("Нет сети — доступна только офлайн-музыка", "error");
   } else if (result.reason === "unreachable") {
     toast("Сервер ASH недоступен. Библиотека работает офлайн.", "error");
+  } else if (result.reason === "scan-error") {
+    toast(`Сервер не смог прочитать папку музыки: ${result.error}`, "error");
   } else {
     toast(syncState.error || "Ошибка синхронизации", "error");
   }
@@ -1230,7 +1244,12 @@ function bindEvents() {
   $("#persist-btn").addEventListener("click", async () => {
     const granted = await requestPersistence();
     await updateStorageUI();
-    toast(granted ? "Постоянное хранение разрешено" : "Браузер не дал постоянное хранение", granted ? "" : "error");
+    toast(
+      granted
+        ? "Постоянное хранение разрешено — браузер не вытеснит офлайн-треки"
+        : "Браузер не дал постоянное хранение: установи ASH как приложение (или добавь в закладки и разреши уведомления) и попробуй снова — в Chrome диалога нет, решение принимает браузер",
+      granted ? "" : "error",
+    );
   });
 
   $("#refresh-storage-btn").addEventListener("click", async () => {

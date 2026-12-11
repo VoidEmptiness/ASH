@@ -132,11 +132,16 @@ class Library:
             scan_error: str | None = None
             try:
                 self.music_dir.mkdir(parents=True, exist_ok=True)
-                self.data_dir.mkdir(parents=True, exist_ok=True)
-                self.covers_dir.mkdir(parents=True, exist_ok=True)
             except OSError as exc:
                 scan_error = f"Нет доступа к папке музыки {self.music_dir}: {exc}"
                 log.warning(scan_error)
+            for cache_dir in (self.data_dir, self.covers_dir):
+                try:
+                    cache_dir.mkdir(parents=True, exist_ok=True)
+                except OSError as exc:
+                    log.warning(
+                        "Нет доступа к кэшу %s: %s — работаю без кэша", cache_dir, exc
+                    )
             if scan_error is None and not self.music_dir.is_dir():
                 scan_error = f"Музыкальная папка не найдена: {self.music_dir}"
                 log.warning(scan_error)
